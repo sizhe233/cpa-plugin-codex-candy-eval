@@ -13,7 +13,7 @@ import (
 
 const (
 	pluginID      = "cpa-codex-candy-eval"
-	pluginVersion = "0.4.8-sizhe.1"
+	pluginVersion = "0.4.10-sizhe.1"
 	ABIVersion    = 1
 	// rpcSchemaVersion is the version of CPA's plugin RPC contract, not of the state file.
 	rpcSchemaVersion = 6
@@ -100,7 +100,7 @@ func HandleMethod(method string, request []byte) (response []byte) {
 		}
 		return okEnvelope(map[string]any{
 			"routes":    registered,
-			"resources": []map[string]string{{"Path": uiPath, "Menu": "Codex 降智测试", "Description": "通过糖果题、指纹检测和画鹈鹕检测 CPA 凭证"}},
+			"resources": []map[string]string{{"Path": uiPath, "Menu": "Codex 降智测试", "Description": "通过糖果题、指纹检测、音频检测和画鹈鹕检测 CPA 凭证"}},
 		})
 	case "management.handle":
 		var req managementRequest
@@ -142,6 +142,8 @@ var routes = func() []route {
 		{http.MethodPost, "/fingerprint/run", "Run fingerprint detection on credentials", withBody(fingerprintRunResponse)},
 		{http.MethodGet, "/fingerprint/record", "View a fingerprint detection record", viewRecord("fingerprint")},
 		{http.MethodDelete, "/fingerprint/records", "Clear fingerprint detection records", clearRecords("fingerprint")},
+		{http.MethodPost, "/audio/run", "Run the audio test on credentials", withBody(audioRunResponse)},
+		{http.MethodDelete, "/audio/records", "Clear audio test records", clearRecords("audio")},
 		{http.MethodPost, "/pelican/run", "Run the pelican test on credentials", withBody(pelicanRunResponse)},
 		{http.MethodGet, "/pelican/record", "View a pelican test record", viewRecord("pelican")},
 		{http.MethodDelete, "/pelican/records", "Clear pelican test records", clearRecords("pelican")},
@@ -180,6 +182,7 @@ type credentialView struct {
 	Running      *progress           `json:"running,omitempty"`
 	Candies      []candyRecord       `json:"candies"`
 	Fingerprints []fingerprintRecord `json:"fingerprints"`
+	Audios       []audioRecord       `json:"audios"`
 	Pelicans     []pelicanRecord     `json:"pelicans"`
 	SIWC         []siwcRecord        `json:"siwc"`
 }
@@ -204,6 +207,7 @@ func stateResponse() managementResponse {
 			Running:      running[auth.ID],
 			Candies:      append([]candyRecord{}, records.Candies[auth.ID]...),
 			Fingerprints: summaries(records.Fingerprints[auth.ID]),
+			Audios:       append([]audioRecord{}, records.Audios[auth.ID]...),
 			Pelicans:     summaries(records.Pelicans[auth.ID]),
 			SIWC:         append([]siwcRecord{}, records.SIWC[auth.ID]...),
 		}

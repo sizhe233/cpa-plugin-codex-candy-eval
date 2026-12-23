@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"html"
+	"strconv"
 	"strings"
 
 	"cpa-codex-candy-eval/internal/fingerprint"
@@ -63,12 +64,14 @@ var siwcScript string
 //go:embed web/fingerprint.js
 var fingerprintScript string
 
+//go:embed web/audio.js
+var audioScript string
+
 //go:embed web/pelican.js
 var pelicanScript string
 
 var uiHTML = func() []byte {
-	config, _ := json.Marshal(map[string]any{"requests": fingerprint.ChallengeCount, "aliases": fingerprintAliases})
-	fingerprintUI := strings.Replace(fingerprintScript, `/*FINGERPRINT_CONFIG*/{}`, string(config), 1)
+	fingerprintUI := strings.Replace(fingerprintScript, `/*FINGERPRINT_REQUESTS*/3`, strconv.Itoa(fingerprint.ChallengeCount), 1)
 	variants, _ := json.Marshal(pelicanVariants)
 	pelican := strings.Replace(pelicanScript, `/*PELICAN_VARIANTS*/[]`, string(variants), 1)
 	return []byte(strings.NewReplacer(
@@ -89,6 +92,7 @@ var uiHTML = func() []byte {
 		"/*CANDY_SCRIPT*/", candyScript,
 		"/*SIWC_SCRIPT*/", siwcScript,
 		"/*FINGERPRINT_SCRIPT*/", fingerprintUI,
+		"/*AUDIO_SCRIPT*/", audioScript,
 		"/*PELICAN_SCRIPT*/", pelican,
 		"/*APP_SCRIPT*/", appScript,
 	).Replace(uiTemplate))

@@ -51,17 +51,35 @@ func TestGPT62FixedReferenceSamples(t *testing.T) {
 					t.Fatal("fixed reference response no longer accepted")
 				}
 			}
-			got := Analyze(replies)
-			if got == nil || got.Prediction != tc.Model || got.Used != ChallengeCount || got.Decision != "" || got.Probability == nil || math.IsNaN(*got.Probability) || *got.Probability <= 0 || *got.Probability > 1 {
-				t.Fatalf("GPT-6.2 fixed reference attribution regressed: %+v", got)
+			got, err := Analyze(replies)
+			if err != nil || got == nil || got.Prediction != tc.Model || got.Used != ChallengeCount || got.Decision != "" || got.Probability == nil || math.IsNaN(*got.Probability) || *got.Probability <= 0 || *got.Probability > 1 {
+				t.Fatalf("GPT-6.2 fixed reference attribution regressed: err=%v got=%+v", err, got)
 			}
 			if got.Results[0].Model != tc.Model || !strings.HasPrefix(got.PredictionName, tc.Model) {
 				t.Fatal("reference result and display attribution disagree")
 			}
-			partial := Analyze(replies[:2])
-			if partial == nil || partial.Decision != "partial" || partial.Used != 2 || partial.Probability != nil {
+			partial, err := Analyze(replies[:2])
+			if err != nil || partial == nil || partial.Decision != "partial" || partial.Used != 2 || partial.Probability != nil {
 				t.Fatal("partial GPT-6.2 samples must not claim calibrated confidence")
 			}
 		})
+	}
+}
+
+func TestShortlistReferencePanicRecovered(t *testing.T) {
+	s := &shortlist{
+		references: []func() ([]*descriptor, error){
+			func() ([]*descriptor, error) { panic("synthetic-reference-panic") },
+			func() ([]*descriptor, error) { return nil, nil },
+		},
+	}
+	scores := []float64{0.9, 0.8}
+	answer := make([]int, 80)
+	for i := range answer {
+		answer[i] = 1 + (i % 355)
+	}
+	err := s.adjust(scores, [][]int{answer, answer, answer})
+	if err != errShortlist {
+		t.Fatalf("expected errShortlist after reference panic, got %v", err)
 	}
 }

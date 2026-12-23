@@ -52,8 +52,8 @@ func TestSchemaTwoMigrationPreservesEveryHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	loadState()
-	if storageError != "" || stateLoadError != nil || records.SchemaVersion != 3 || len(records.SIWC) != 0 {
-		t.Fatal("schema-2 migration failed or produced SIWC history")
+	if storageError != "" || stateLoadError != nil || records.SchemaVersion != stateSchemaVersion || len(records.SIWC) != 0 || len(records.Audios) != 0 {
+		t.Fatal("schema-2 migration failed or produced unexpected SIWC/audio history")
 	}
 	saved, err := os.ReadFile(statePath)
 	if err != nil {
@@ -71,6 +71,11 @@ func TestSchemaTwoMigrationPreservesEveryHistory(t *testing.T) {
 	if err := json.Unmarshal(original, &legacy); err != nil {
 		t.Fatal(err)
 	}
+	for _, history := range legacy.Fingerprints {
+		for i := range history {
+			history[i].compareModel("deepseek-v4.1-flash-1017")
+		}
+	}
 	if !reflect.DeepEqual(legacy.Candies, records.Candies) || !reflect.DeepEqual(legacy.Fingerprints, records.Fingerprints) || !reflect.DeepEqual(legacy.Pelicans, records.Pelicans) {
 		t.Fatal("history fields, credential keys or order changed")
 	}
@@ -78,7 +83,10 @@ func TestSchemaTwoMigrationPreservesEveryHistory(t *testing.T) {
 		assertHistoricalFields(t, before[name], after[name])
 	}
 	if siwc, ok := after["siwc"].(map[string]any); !ok || len(siwc) != 0 {
-		t.Fatal("schema 3 must add an empty SIWC object")
+		t.Fatal("schema 4 must add an empty SIWC object")
+	}
+	if audios, ok := after["audios"].(map[string]any); !ok || len(audios) != 0 {
+		t.Fatal("schema 4 must add an empty audios object")
 	}
 	backupPath := strings.TrimSuffix(statePath, ".json") + ".v2.json"
 	backup, err := os.ReadFile(backupPath)
@@ -142,6 +150,7 @@ func TestStateMigrationRejectsLossyOrInvalidHistory(t *testing.T) {
 		"wrong-history":      `{"schema_version":2,"fingerprints":[]}`,
 		"unknown-record":     `{"schema_version":2,"pelicans":{"a":[{"future_history":"must not disappear"}]}}`,
 		"existing-siwc":      `{"schema_version":2,"siwc":{"a":[{"id":"already-present"}]}}`,
+		"existing-audios":    `{"schema_version":3,"siwc":{},"audios":{"a":[{"id":"already-present"}]}}`,
 		"over-limit":         overLimit,
 		"corrupt":            `{"schema_version":2,"candies":`,
 	} {
@@ -205,7 +214,7 @@ func TestMigrationBackupRefusesOverwriteAndUnsafeTargets(t *testing.T) {
 			}
 			loadState()
 			if mode == "identical" {
-				if stateLoadError != nil || records.SchemaVersion != 3 {
+				if stateLoadError != nil || records.SchemaVersion != stateSchemaVersion {
 					t.Fatal("identical rollback backup should be reusable")
 				}
 			} else {
@@ -224,5 +233,25 @@ func TestMigrationBackupRefusesOverwriteAndUnsafeTargets(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSchemaThreeMigrationPreservesSIWCAndCreatesV3Backup(t *testing.T) {
+	setupTest(t)
+	original := []byte(`{"schema_version":3,"candies":{"a":[{"id":"c1","time":"2026-12-15T00:00:00Z","model":"gpt-6.3-astra","status":"correct","duration_ms":10,"effort":"low","answer":"21","attempts":1}]},"fingerprints":{},"pelicans":{},"siwc":{"a":[{"id":"s1","time":"2026-12-15T00:01:00Z","model":"gpt-6.3-astra","status":"ok","duration_ms":5}]}}`)
+	if err := os.WriteFile(statePath, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loadState()
+	if storageError != "" || stateLoadError != nil || records.SchemaVersion != 4 || len(records.Candies["a"]) != 1 || len(records.SIWC["a"]) != 1 || len(records.Audios) != 0 {
+		t.Fatalf("schema-3 migration failed: err=%v storage=%q schema=%d", stateLoadError, storageError, records.SchemaVersion)
+	}
+	backupPath := strings.TrimSuffix(statePath, ".json") + ".v3.json"
+	backup, err := os.ReadFile(backupPath)
+	if err != nil || !bytes.Equal(backup, original) {
+		t.Fatal("schema-3 rollback backup missing or modified")
+	}
+	if info, err := os.Stat(backupPath); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatal("schema-3 rollback backup is not private 0600")
 	}
 }

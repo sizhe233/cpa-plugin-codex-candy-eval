@@ -1,53 +1,84 @@
 <div align="center">
   <h1>Codex 降智测试（CLIProxyAPI 插件）</h1>
-  <p>在 <a href="https://github.com/router-for-me/CLIProxyAPI">CLIProxyAPI</a> 管理面板中用<strong>糖果题</strong>、<strong>指纹检测</strong>、<strong>画鹈鹕</strong>和 <strong>SIWC 检测</strong>测试 Codex 凭证。</p>
+  <p>在 <a href="https://github.com/router-for-me/CLIProxyAPI">CLIProxyAPI</a>（CPA）管理面板中批量测试 Codex 账号，排查降智路由和账号风控。</p>
   <p>
-    <a href="https://github.com/haowang02/cpa-plugin-codex-candy-eval/releases/latest"><img src="https://img.shields.io/github/v/release/haowang02/cpa-plugin-codex-candy-eval?label=release" alt="Latest release"></a>
-    <a href="https://github.com/haowang02/cpa-plugin-codex-candy-eval/releases"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/haowang02/cpa-plugin-codex-candy-eval/badges/downloads.json" alt="Plugin package downloads"></a>
-    <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-blue" alt="Platforms: Windows, macOS, and Linux">
-    <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
+    <a href="https://github.com/haowang02/cpa-plugin-codex-candy-eval/releases/latest"><img src="https://img.shields.io/github/v/release/haowang02/cpa-plugin-codex-candy-eval?label=release" alt="最新版本"></a>
+    <a href="https://github.com/haowang02/cpa-plugin-codex-candy-eval/releases"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/haowang02/cpa-plugin-codex-candy-eval/badges/downloads.json" alt="插件下载量"></a>
+    <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-blue" alt="支持 Windows、macOS 和 Linux">
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT 许可证"></a>
   </p>
 </div>
-<img src="docs/images/example.png" alt="example" width="100%" />
+
+## 测试一览
+
+| 测试项目 | 测试内容 | 每个凭证的请求次数 | 单次请求时限 |
+| --- | --- | --- | --- |
+| [糖果题](#糖果题) | 用一道逻辑题测试模型的推理能力 | 1–10 次 | 10 分钟 |
+| [指纹检测](#指纹检测) | 检查回答特征是否与所选模型相符 | 3 次 | 3 分钟 |
+| [音频检测](#音频检测) | 检查实际响应的模型能否听到音频 | 1 次 | 3 分钟 |
+| [画鹈鹕](#画鹈鹕) | 测试模型按要求绘图和制作动画的能力 | 1 次 | 10 分钟 |
+| [SIWC 检测](#siwc-检测) | 检查账号通过 SIWC 调用模型时是否受限 | 1 次简短请求 | 1 分钟 |
+
+表中次数不含重试。除 SIWC 检测外，每次请求的输入量约为 1.1 万 Token。
+
+<details>
+<summary>重试规则</summary>
+
+遇到临时故障或无效回答时，插件最多重试 2 次。SIWC 检测和音频检测不重试。凭证冷却、额度用尽或糖果题答错时也不重试。
+
+耗时和 Token 用量包含重试。CPA 自身的重试次数由其配置决定。
+
+</details>
+
+<img src="docs/images/example.png" alt="Codex 降智测试插件界面" width="100%" />
 
 ## 此 fork 的安全边界
 
-`0.4.8-sizhe.1` 基于上游 `v0.4.8`，保留以下加固：
+`0.4.10-sizhe.1` 基于上游 `v0.4.10`，保留以下加固：
 
 - 管理密钥必须在本插件页手动输入，只保存在本页的 `sessionStorage`；不读取面板 `cli-proxy-auth`，不根据嵌入路径复用宿主会话，也不向请求附带会话 Cookie。面板主题同步仍可用；不支持靠宿主会话免密访问的嵌入方式。
 - 账号默认脱敏，取消脱敏需显式操作。管理密钥和 API Key 明文不写入 `localStorage`；模型目录缓存只保存目录及哈希归属标记。
 - 查看页面、同步凭证列表或升级插件不会自动启用 SIWC、修改凭证优先级或发起模型评测。SIWC 开关是管理员对 CPA 认证文件的显式修改，可能改变后续业务请求通道；检测本身不写认证文件。SIWC token 只在内存检查，不进入页面状态或历史记录。
-- 后台测试、指纹 worker 与流关闭回调有 panic 防护；失败使用不含 panic 原值的提示，取消释放运行计数和流资源。
+- 后台测试、指纹 worker、重排参考加载与流关闭回调有 panic 防护；失败使用不含 panic 原值的提示，取消释放运行计数和流资源。
 
 生产应使用 [此 fork 的 CI Release](https://github.com/sizhe233/cpa-plugin-codex-candy-eval/releases)，校验哈希并按运维手册隔离预检。本 fork 只发布生产服务器需要的 Linux amd64 包；代码测试、manylinux 构建和产物架构校验仍为发布前置条件，不依赖其他平台打包。下方平台标识与通用安装示例描述上游能力，不是本 fork 的发布范围或生产部署流程。
 
 ## 安装
 
-### CPA 版本要求
+需要 CPA [v7.3.3](https://github.com/router-for-me/CLIProxyAPI/releases/tag/v7.3.3) 或更高版本。
 
-最低要求 CPA [v7.3.3](https://github.com/router-for-me/CLIProxyAPI/releases/tag/v7.3.3)。
+在 CPA 管理面板（CPAMC、CPAMP 或 [Oh My CPA](https://github.com/WizisCool/oh-my-cpa)）的插件商店中搜索并安装 `cpa-codex-candy-eval`，然后从左侧菜单打开「Codex 降智测试」。
 
-### 插件商店
+<details>
+<summary>用脚本安装或手动下载</summary>
 
-CPA 管理面板（CPAMC、CPAMP 或 [Oh My CPA](https://github.com/WizisCool/oh-my-cpa)）插件商店搜索安装 `cpa-codex-candy-eval`，并在面板左侧打开「Codex 降智测试」。
+进入 CPA 工作目录，用以下任一方式安装插件。
 
-### 人工安装
+### 用脚本安装
 
-进入 CPA 工作目录，执行对应的安装命令。macOS 和 Linux：
+**macOS 和 Linux（x64、ARM64）**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/haowang02/cpa-plugin-codex-candy-eval/main/install.sh | sh
 ```
 
-Windows 请先停止 CPA，再在 PowerShell 中运行：
+**Windows（仅 x64）**
+
+停止 CPA 后，在 PowerShell 中运行以下命令。
 
 ```powershell
 irm https://raw.githubusercontent.com/haowang02/cpa-plugin-codex-candy-eval/main/install.ps1 | iex
 ```
 
-也可以从 [Releases](https://github.com/haowang02/cpa-plugin-codex-candy-eval/releases/latest) 下载对应平台的压缩包，解压后将插件文件重命名为 `cpa-codex-candy-eval-v<版本号>.<扩展名>`，放入对应的 `plugins/<系统>/<架构>/` 目录。
+### 手动下载
 
-在 CPA 的 `config.yaml` 中启用插件：
+从 [Releases](https://github.com/haowang02/cpa-plugin-codex-candy-eval/releases/latest) 下载适合当前系统和架构的压缩包。将解压出的插件文件重命名为 `cpa-codex-candy-eval-v<版本号>.<扩展名>`，放到 `plugins/<系统>/<架构>/` 目录。
+
+例如，在 Linux x64 上安装 v0.4.10 时，选择文件名含 `linux_amd64` 的压缩包，最终文件路径为 `plugins/linux/amd64/cpa-codex-candy-eval-v0.4.10.so`。
+
+### 启用插件
+
+将以下配置合并到 CPA 的 `config.yaml` 中，保存后启动或重启 CPA。
 
 ```yaml
 plugins:
@@ -58,52 +89,104 @@ plugins:
       enabled: true
 ```
 
-## 使用
+</details>
 
-在「凭证」标题右侧选择类型，默认「认证文件 · codex」，也可选择「全部凭证」。点击凭证旁的按钮单独测试，或勾选多个凭证批量测试。未勾选时，批量操作针对当前类型下的全部可用凭证。
+## 使用方法
+
+凭证列表默认显示「认证文件 · codex」。在「凭证」右侧选择「全部凭证」可查看其他提供商的凭证。SIWC 检测仅支持 Codex 认证文件。
+
+选好模型，点击凭证旁的「测试」即可。批量测试时，勾选凭证后点击「测试所选」。未勾选时，「测试全部」会测试当前筛选结果中的所有可用凭证。
 
 ### 糖果题
 
-选择模型、推理强度和每凭证次数，点击「测试」。推理强度选择 `none` 时由 CPA 决定。
+「每凭证次数」可设为 1–10 次。推理强度选 `none` 时由 CPA 决定。
 
-正确答案为 **21**。展开凭证可查看历次回答，正确率按当前选择的模型和推理强度统计。
+回答中出现独立的数字 **21** 即判为答对。正确率只统计当前模型和推理强度下的答对、答错记录。
 
 ### 指纹检测
 
-选择模型，点击凭证旁的「测试」，或勾选凭证批量测试。插件从参考库的 36 道数字挑战中随机抽取 3 道，与参考库中的模型比对，显示最接近的模型、家族及归因概率。测试 gpt-6.1-sol 时命中 gpt-6-astra/6.1-sol，测试 deepseek-flash 时命中 deepseek-v4.1-flash-1017，均视为一致。展开凭证可查看历史记录和详情。
+插件让模型生成 3 组数字，再与参考库比对，找出最接近的模型及其所属家族。「每凭证并发」可设为 1–3，控制每个凭证同时发送的请求数。
+
+展开凭证，点击「查看详情」可查看每道题的回答和候选模型排名。
+
+- 3 条回答都有效时，显示排名和归因概率。
+- 只有 1–2 条有效时，只显示排名。
+- 若结果为「不像语言模型回答」，则不生成排名。
+
+归因概率只在参考库内计算，无法据此确认实际调用的模型。
+
+<details>
+<summary>模型名称不同但判为一致的情况</summary>
+
+模型名称的对应关系更新后，历史记录保留测试时的判定。
+
+| 测试模型 | 视为一致的归因结果 |
+| --- | --- |
+| `gpt-6.1-sol` | `gpt-6-astra/6.1-sol` |
+| `deepseek-flash` | `deepseek-v4.1-flash-1214` |
+
+</details>
+
+### 音频检测
+
+插件向所选模型发送一段长短不一的蜂鸣，让模型写出长短顺序。GPT 模型中只有 `gpt-6.3-astra` 支持音频输入，因此默认选中它。使用别名或想测试其他模型时，可自行选择。
+
+| 结果 | 含义 |
+| --- | --- |
+| 听到音频 | 模型写出了听到的长短音，个别数错也算听到 |
+| 不支持音频 | 上游返回「Audio input is not supported by this model.」，拒绝了音频输入 |
+| 没听到 | 请求成功，但模型没有写出长短音，展开凭证可查看回答 |
 
 ### 画鹈鹕
 
-选择模型、推理强度和版本，点击「测试」。
-
-- **原版**：模型写出一个用 SVG 绘制鹈鹕骑自行车动画的 HTML 页面。
-- **多合一版**：模型画一张 SVG 图片，鹈鹕骑车在孙悟空驾驶的飞机机翼上，翅膀托着秦始皇骑的北极熊，并喊出糖果题的答案。
-
-列表和历史记录显示缩略画面，点击即可放大查看，动画在放大后播放。
+- **原版**让模型制作一段鹈鹕骑自行车的动画。点击缩略图可放大播放。
+- **多合一版**要求模型把多个细节画在同一张图里。鹈鹕在孙悟空驾驶的飞机机翼上骑车，用翅膀托着骑北极熊的秦始皇，还要喊出糖果题的答案。
 
 ### SIWC 检测
 
-在 CPA 的「OAuth 登录」中绑定 SIWC，开启凭证的「使用 SIWC」，选择模型后点击「检测」。未绑定的 Codex 凭证会提示先绑定。
+SIWC 是 Sign in with ChatGPT（使用 ChatGPT 登录）的简称。检测结果可用于排查账号风控。
 
-`use_siwc` 关闭时无法检测，开启后也会用于该凭证的非 Codex 客户端请求。检测结果区分 SIWC 可用、订阅共享受限、认证异常和额度限制，可作为账号风控的参考。
+1. 在 CPA 的「OAuth 登录」中为凭证绑定 SIWC。
+2. 在插件的「SIWC 检测」页，为该凭证开启「使用 SIWC」。
+3. 选择模型，点击「检测」。
 
-### 记录与额度
+开启「使用 SIWC」后，非 Codex 客户端通过该凭证发送的请求也会使用 SIWC。
 
-- 测试会消耗凭证额度。糖果题、指纹检测和画鹈鹕每次请求都以新会话的完整 Codex CLI 上下文发出，输入约 1.4 万 Token；SIWC 检测仅发送简短请求。
-- 每个凭证的每种测试都保留最近 20 次记录，刷新或重启后仍可查看。
-- 本版将状态 schema 2 升为 3，只新增空的 `siwc` 历史；原糖果、指纹和鹈鹕记录保留。迁移前生成字节一致的 `*-state.v2.json` 私有备份，已有备份不一致、无效/未来 schema 或无法完整保留的字段会阻止写入并显示存储错误，不用空库掩盖失败。回滚旧插件前必须停稳服务并恢复升级前的最终 schema-2 停机副本，不能让旧版直接读取 schema 3。
-- 点击标签栏右侧的垃圾桶可清空全部测试记录；凭证列表右上角的垃圾桶只清空当前测试的记录。
-- 单次请求有时间限制：SIWC 检测 1 分钟，指纹检测 3 分钟，糖果题和画鹈鹕 10 分钟。超时的请求会被中断。
-- SIWC 检测仅请求一次；其他测试遇到请求失败或无效回答时最多尝试 3 次。凭证冷却、额度用尽及糖果题答错不重试。耗时和 Token 包含所有重试；CPA 自身的重试由其配置决定。
+检测结果会区分「订阅共享受限」「额度或频率受限」和「认证异常」。若显示「检测未完成」，展开凭证可查看具体原因。
 
-### 定时巡检
+- 本版将状态 schema 3 升为 4，只新增空的 `audios` 历史；原糖果、指纹、鹈鹕与 SIWC 记录保留（迁移前生成字节一致的 `*-state.v3.json` 私有备份，已有备份不一致、无效/未来 schema 或无法完整保留的字段会阻止写入并显示存储错误，不用空库掩盖失败；回滚旧插件前必须停稳服务并恢复升级前的最终停机副本，不能让旧版直接读取 schema 4）。
 
-巡检脚本定时用糖果题测试账号，默认跳过 Free 订阅。每个账号先测一次，状态变化须经两次复测确认；降智账号恢复前的复测等待 240 秒。开启自动调整后，脚本改变 priority，并通过 ntfy 或 Bark 通知恢复或降智。部署方法见 [定时糖果巡检](docs/inspection.md)。
+## 历史记录
+
+点击凭证名称可查看历史记录。每个凭证的每项测试保留最近 20 条记录，刷新页面或重启 CPA 后仍可查看。
+
+凭证列表右上角的垃圾桶清空当前测试项目的记录，标签栏右侧的垃圾桶清空所有项目的记录。两种操作都对所有凭证生效，不受筛选条件限制。
+
+## 定时巡检
+
+[定时糖果巡检](docs/inspection.md)需要单独部署。巡检脚本定期用糖果题测试账号，默认跳过已识别的 Free 账号，只记录测试结果和优先级调整建议。
+
+开启自动调整后，同一轮巡检中，正常账号连续答错 3 次就降低优先级，降智账号连续答对 3 次就恢复优先级。调整成功后可通过 ntfy 或 Bark 接收通知。
 
 请在自己的机器上按教程部署。不要把 CPA 管理密钥粘贴给第三方 AI 助手或聊天工具，密钥会进入对方的上下文和日志；脚本中的密钥只保存在本机，文件权限保持 `600`。
+
+<details>
+<summary>让 AI 助手帮你部署巡检脚本</summary>
+
+将下面的提示词发给 Codex、Claude Code 等 AI 助手。
+
+```text
+请按照 https://raw.githubusercontent.com/haowang02/cpa-plugin-codex-candy-eval/main/docs/inspection.md 在本机部署定时糖果巡检。
+
+请先和我确认 CPA 地址、巡检频率、凭证范围、测试模型和推理强度，以及是否自动调整优先级、是否发送通知。其余选项保留默认值。
+
+请告诉我在哪里填写管理密钥和通知凭据，等我在本机填好后，先手动运行一次。确认巡检正常后，再配置定时任务并告诉我日志位置。
+```
+
+</details>
 
 ## 致谢
 
 - [codex-candy-eval](https://github.com/haowang02/codex-candy-eval)
-- [Dubias](https://github.com/Ikaleio/dubias) — 指纹检测使用的数字指纹归因算法与参考库（MIT）
-- [LINUX DO](https://linux.do/) - 新的理想型社区
+- [Dubias](https://github.com/Ikaleio/dubias) — 指纹检测所用的数字指纹归因方法与参考库（MIT）
+- [LINUX DO](https://linux.do/) — 新的理想型社区

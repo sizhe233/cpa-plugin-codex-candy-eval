@@ -10,19 +10,24 @@ import (
 
 // stateSchemaVersion is the layout of the state file the plugin writes. Files without schema_version are
 // version 0.
-const stateSchemaVersion = 3
+const stateSchemaVersion = 4
 
 // stateMigrations[v] upgrades the raw JSON of a state file from schema v to v+1.
 var stateMigrations = []func(file map[string]json.RawMessage) error{
 	migrateUnversionedState,
 	addPelicanVariants,
-	func(file map[string]json.RawMessage) error {
-		if _, exists := file["siwc"]; exists {
-			return errors.New("旧版记录已含 SIWC 字段，拒绝覆盖")
+	addHistory("siwc"),
+	addHistory("audios"),
+}
+
+func addHistory(name string) func(map[string]json.RawMessage) error {
+	return func(file map[string]json.RawMessage) error {
+		if _, exists := file[name]; exists {
+			return fmt.Errorf("旧版记录已含 %s 字段，拒绝覆盖", name)
 		}
-		file["siwc"] = json.RawMessage(`{}`)
+		file[name] = json.RawMessage(`{}`)
 		return nil
-	},
+	}
 }
 
 // readState decodes a state file of the current or an older schema, and returns the file's own version.
@@ -60,14 +65,20 @@ func readState(data []byte) (s state, version int, err error) {
 	}
 	s.SchemaVersion = stateSchemaVersion
 	s.Candies, s.Fingerprints, s.Pelicans = recent(s.Candies), recent(s.Fingerprints), recent(s.Pelicans)
-	s.SIWC = recent(s.SIWC)
+	// Records through v0.4.8 used the 1017 alias and did not store the comparison.
+	for _, history := range s.Fingerprints {
+		for i := range history {
+			history[i].compareModel("deepseek-v4.1-flash-1017")
+		}
+	}
+	s.SIWC, s.Audios = recent(s.SIWC), recent(s.Audios)
 	return s, version, err
 }
 
 // validateVersionedHistories rejects malformed records and unexpected over-limit histories before
 // decoding can turn null entries into zero values or recent can silently truncate old data.
 func validateVersionedHistories(file map[string]json.RawMessage) error {
-	for _, name := range []string{"candies", "fingerprints", "pelicans", "siwc"} {
+	for _, name := range []string{"candies", "fingerprints", "pelicans", "siwc", "audios"} {
 		raw, exists := file[name]
 		if !exists {
 			continue
